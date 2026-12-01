@@ -179,6 +179,7 @@ class PowerEstimationEngine(
         // falta 4). No tocar sin más de una marcha de evidencia.
         val gradeCompensator = GradeLeadCompensator(tauMs = 1_000.0, leadSeconds = 2.0)
         val routeGradeSmoother = GradeSmoother(tauMs = 1_000.0, maxDtMs = 3_000L)
+        val routeGradeGuard = RouteGradeGuard()
         val gradeHold = GradeHold(maxHoldMs = GRADE_MAX_HOLD_MS)
         val cadenceGate = CadenceGate()
         var movingTicks = 0
@@ -323,7 +324,7 @@ class PowerEstimationEngine(
                     // NOTE: useRouteSurface DEFAULTS TO TRUE (ConfigData), so this only saves work for
                     // riders who opted out — it is not a saving on the default profile.
                     combine(powerConfigFlow, activeProfileIdFlow) { cfgs, id ->
-                        com.enderthor.kpower.data.resolveActiveConfig(cfgs, id)?.useRouteSurface == true
+                        com.enderthor.kpower.data.resolveActiveConfig(cfgs, id).useRouteSurface
                     }
                         .distinctUntilChanged()
                         .onEach { if (!it) liveSurfaceSample = null }
@@ -458,7 +459,7 @@ class PowerEstimationEngine(
                 .sample(1.seconds)   // match the 1 Hz metric tick that reads latestInstantW (no rate skew)
                 .collect { bundle ->
                     val configs = bundle.configs
-                    val config = com.enderthor.kpower.data.resolveActiveConfig(configs, activeProfileIdFlow.value) ?: return@collect
+                    val config = com.enderthor.kpower.data.resolveActiveConfig(configs, activeProfileIdFlow.value)
                     val nowMs = System.currentTimeMillis()
                     val speedMs = bundle.values.speed.getValueOrDefault()
                     // "Moving" = speed sustained above the gate for >= MIN_MOVING_TICKS ticks, so a 1-tick
@@ -513,8 +514,14 @@ class PowerEstimationEngine(
                     val compensated = st.gradeCompensator.update(altGrade ?: lastGoodSlope, nowMs)
                     val slopePercent: Double
                     val gradeSrc: String
-                    if (routeGrade != null) {
-                        slopePercent = st.routeGradeSmoother.update(routeGrade, nowMs)
+                    // Smoother fed even when the guard rejects the tick, so it is warm when route is trusted again.
+                    val routeSmoothed = routeGrade?.let { st.routeGradeSmoother.update(it, nowMs) }
+                    // Judge the value actually used (smoothed), not the raw one.
+                    if (routeSmoothed != null && st.routeGradeGuard.trusted(
+                            routeSmoothed, altGrade,
+                            if (slopeStream is StreamState.Streaming) lastGoodSlope else null,
+                        )) {
+                        slopePercent = routeSmoothed
                         gradeSrc = "route"
                     } else {
                         slopePercent = compensated

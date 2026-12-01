@@ -9,6 +9,17 @@ written straight into your ride FIT.
 
 🇪🇸 **Guía rápida en español:** [docs/guia-rapida.md](docs/guia-rapida.md) · Karoo OS ≥ 1.524.2003 (tested on Karoo 3).
 
+## What's new in 3.1
+
+- **No more 0 W on short climbs with a route loaded.** On short, steep ramps the position on the
+  route profile can be off by a few dozen metres, so the route grade came out with the wrong sign
+  (−6 % while climbing at +10 %) and the estimate dropped to 0 W. When the altitude grade and the
+  Karoo grade agree and the route keeps disagreeing, KPower now ignores the route for those seconds.
+  On a test MTB ride those 0 W stretches were ~4 % of the ride's energy.
+- **The estimate can no longer go blank because there is no bike.** Deleting the last bike left the
+  estimator without a configuration, and it silently stopped estimating for the whole ride. The last
+  bike can no longer be deleted, and an already-empty list shows (and uses) the default bike.
+
 ## What's new in 3.0 — a big step up from 1.9.x
 
 3.0 is not an incremental update. The estimator has been rebuilt, and real-meter support with

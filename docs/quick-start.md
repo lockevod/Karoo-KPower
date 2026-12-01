@@ -5,6 +5,10 @@ watts from a physics model (slope + rolling resistance + real-air-density aero +
 drivetrain losses). And if you **do** own a real meter, KPower can read it to enrich the recorded FIT —
 with one important **pairing catch** (below).
 
+> **New in 3.1:** no more 0 W on short climbs with a route loaded (a misplaced route grade is now
+> ignored when altitude and the Karoo grade disagree with it), and the estimate can no longer go blank
+> because the bike list is empty (the last bike can't be deleted). Details: **[README](../README.md#whats-new-in-31)**.
+
 > **New in 3.0 (a big step up from 1.9.x):** a rebuilt estimator (low-lag grade from altitude and the
 > loaded route, acceleration term, real air density, tyre + live map surface rolling resistance, Simple
 > mode, one bike per Karoo profile, power offset) and **advanced cycling dynamics** with a real ANT+ meter

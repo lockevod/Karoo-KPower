@@ -7,6 +7,14 @@ potencia con un modelo físico (pendiente + resistencia a la rodadura + aerodin�
 del aire + aceleración, menos pérdidas de transmisión). Y si **tienes** un potenciómetro real, KPower
 puede leerlo para enriquecer el FIT grabado — con un **matiz de emparejamiento** importante (ver abajo).
 
+> **Novedades en 3.1:**
+> - **Adiós a los 0 W en repechos con ruta cargada:** en rampas cortas la posición sobre el perfil de la
+>   ruta puede desviarse unas decenas de metros y la pendiente salía con el signo cambiado. Ahora, si la
+>   pendiente de altitud y la del Karoo coinciden y la de la ruta no, KPower ignora la ruta esos segundos.
+> - **El estimado ya no se queda en blanco por no tener bici:** borrar la última bici dejaba el estimador
+>   sin configuración toda la salida. Ya no se puede borrar la última, y una lista vacía muestra (y usa)
+>   la bici por defecto.
+
 > **Novedades en 3.0 (gran salto respecto a 1.9.x):**
 > - **Estimador rehecho:** pendiente casi sin retraso (de la altitud y del perfil de la ruta cargada), término
 >   de aceleración, densidad del aire con temperatura/presión reales, rodadura según tu neumático y la
