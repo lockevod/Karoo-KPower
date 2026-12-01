@@ -606,14 +606,10 @@ class KpowerExtension : KarooExtension("kpower", BuildConfig.VERSION_NAME)
                     continue
                 }
                 val preferences = loadPreferencesFlow().first()
-                if (preferences.isEmpty()) {
-                    delay(WEATHER_CHECK_INTERVAL_MS)
-                    continue
-                }
                 // Use the bike actually in use (mapped profile / active), NOT preferences[0] — otherwise
                 // the weather policy (preferHeadwind) is read from the wrong bike whenever the active one
                 // isn't first, and the estimator consumes mismatched weather.
-                val cfg = com.enderthor.kpower.data.resolveActiveConfig(preferences, activeProfileIdFlow.value) ?: preferences[0]
+                val cfg = com.enderthor.kpower.data.resolveActiveConfig(preferences, activeProfileIdFlow.value)
                 val gps = karooSystem.getGpsCoordinateFlow(this@KpowerExtension, sharedLocation)
                     .firstOrNull()
                 if (gps == null) {
@@ -765,8 +761,8 @@ class KpowerExtension : KarooExtension("kpower", BuildConfig.VERSION_NAME)
         val cfg = com.enderthor.kpower.data.resolveActiveConfig(
             applicationContext.loadPreferencesFlow().first(), activeProfileIdFlow.value
         )
-        val bikeId = cfg?.id
-        val bikeKg = cfg?.bikeMass?.toDoubleOrNull()
+        val bikeId = cfg.id
+        val bikeKg = cfg.bikeMass?.toDoubleOrNull()
         val riderKg = withTimeoutOrNull(5_000) {
             karooSystem.consumerFlow<UserProfile>().first()
         }?.weight?.toDouble()

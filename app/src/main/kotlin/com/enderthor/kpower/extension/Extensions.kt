@@ -30,6 +30,7 @@ import com.enderthor.kpower.data.WAIT_STREAMS_LONG
 import com.enderthor.kpower.data.WAIT_STREAMS_MEDIUM
 import com.enderthor.kpower.data.WAIT_STREAMS_SHORT
 import com.enderthor.kpower.data.defaultConfigData
+import com.enderthor.kpower.data.previewConfigData
 
 
 import io.hammerhead.karooext.KarooSystemService
@@ -407,13 +408,21 @@ fun Context.streamStats(): Flow<HeadwindStats> {
 fun Context.loadPreferencesFlow(): Flow<List<ConfigData>> {
     return settingsData.map { it[preferencesKey] ?: defaultConfigData }
         .decodeDeduped(
-            decode = { jsonWithUnknownKeys.decodeFromString<List<ConfigData>>(it) },
+            decode = ::decodeConfigList,
             onError = {
                 Timber.tag("kpower").e(it, "Failed to read preferences Flow Extension")
                 jsonWithUnknownKeys.decodeFromString<List<ConfigData>>(defaultConfigData)
             },
         )
 }
+
+/** A stored "[]" (last bike deleted before the UI forbade it) reads as the default bike, so settings
+ *  SHOW the bike the estimator uses instead of it running on a hidden one. */
+internal fun decodeConfigList(json: String): List<ConfigData> =
+    jsonWithUnknownKeys.decodeFromString<List<ConfigData>>(json).ifEmpty {
+        Timber.tag("kpower").w("Bike list empty; using default bike")
+        previewConfigData
+    }
 
 // ── Bikes config export/import ────────────────────────────────────────────────────────────────────
 // A single fixed JSON file in the app's external files dir (same place as the diagnostic logs), so it
