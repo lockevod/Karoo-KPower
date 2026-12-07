@@ -5,6 +5,10 @@ watts from a physics model (slope + rolling resistance + real-air-density aero +
 drivetrain losses). And if you **do** own a real meter, KPower can read it to enrich the recorded FIT —
 with one important **pairing catch** (below).
 
+> **New in 3.2:** grade now comes from altitude first and the route profile only as a fallback (it was
+> the less accurate source against a real meter), and with a cadence sensor the estimate no longer drops to
+> near 0 W while you pedal on flats and descents (floor of ~13 % of FTP). Details: **[README](../README.md#whats-new-in-32)**.
+
 > **New in 3.1:** no more 0 W on short climbs with a route loaded (a misplaced route grade is now
 > ignored when altitude and the Karoo grade disagree with it), and the estimate can no longer go blank
 > because the bike list is empty (the last bike can't be deleted). Details: **[README](../README.md#whats-new-in-31)**.

@@ -9,6 +9,20 @@ written straight into your ride FIT.
 
 🇪🇸 **Guía rápida en español:** [docs/guia-rapida.md](docs/guia-rapida.md) · Karoo OS ≥ 1.524.2003 (tested on Karoo 3).
 
+## What's new in 3.2
+
+- **Grade now comes from altitude first, the route profile only as a fallback.** Measured against a
+  real power meter on two MTB rides, the route-profile grade was the less accurate of the two: it is
+  smoother than the real terrain and its position can lag. With altitude first the per-second error on
+  those stretches drops by ~40 % (e.g. 85 → 46 W RMSE) and climbs above 6 % are no longer underestimated
+  (−11 % → −2 %). The route grade is still used when there is no altitude grade.
+- **No more near-0 W while pedalling on flats and descents.** With a cadence sensor, the estimate no
+  longer drops below ~13 % of your FTP while you pedal and roll (≈30 W at FTP 232). The model works out
+  power from speed and grade, so it can't see the watts you put in just before a ramp or lose to brakes
+  and terrain, and it read close to 0 W there. Replayed on six rides with a real meter: lower error on
+  all six, flats and descents closer to the meter, climbs unchanged. It only applies with live speed and
+  live cadence; without a cadence sensor nothing changes.
+
 ## What's new in 3.1
 
 - **No more 0 W on short climbs with a route loaded.** On short, steep ramps the position on the
@@ -32,7 +46,7 @@ meter. Compared with 1.9.x, the model behind it has been rebuilt:
 
 | | 1.9.x | 3.0 |
 |---|---|---|
-| **Grade** | the Karoo's grade stream, which arrives several seconds late | derived from altitude with lag compensation, and taken **from the route profile** when a route is loaded — power follows the climb instead of trailing it |
+| **Grade** | the Karoo's grade stream, which arrives several seconds late | derived from altitude with lag compensation (the route profile only fills in when there is no altitude grade) — power follows the climb instead of trailing it |
 | **Acceleration** | ignored | **inertia term**: speeding up costs watts, slowing down gives them back |
 | **Air density** | estimated from altitude only | **real temperature and pressure** (Open-Meteo, or [Headwind](https://github.com/timklge/karoo-headwind) if installed — no API key) |
 | **Rolling resistance** | a Crr typed by hand × a fixed surface you picked | derived from your **tyre** (width, pressure, tread, tubeless — Berto tables) and the **surface under you**, read live from your offline maps |
@@ -118,9 +132,11 @@ real meter & FIT: **[docs/real-meter-and-fit.md](docs/real-meter-and-fit.md)**.
 - It's an estimate: the biggest unknown is **wind**. KPower pulls wind/temperature/pressure from
   Open-Meteo automatically (or from the [Headwind](https://github.com/timklge/karoo-headwind) extension
   if installed) — nothing to configure. Dial in Crr/CdA from references (Advanced mode).
-- Grade lag is much smaller than in 1.9.x: on a loaded route KPower reads the grade from the route
-  profile, otherwise from the altitude stream. A few seconds can still slip through on sharp
-  transitions; it self-corrects.
+- Grade lag is much smaller than in 1.9.x: KPower reads the grade from the altitude stream, and from
+  the route profile only when altitude is unavailable (measured against a real meter, altitude was the
+  more accurate of the two). A few seconds can still slip through on sharp transitions; it self-corrects.
+- With a cadence sensor, the estimate never drops below ~13 % of your FTP while you pedal and roll: on
+  flats and descents the model alone would read near 0 W, which a real meter never shows.
 - Use the **Power 3s** field for a steadier reading.
 - Tested on Karoo 3 / metric. After updating, you may need to re-pair the virtual sensor.
 

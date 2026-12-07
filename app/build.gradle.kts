@@ -41,8 +41,8 @@ android {
         // KPower no usa notificaciones, PendingIntent, AlarmManager ni servicio en primer plano,
         // que es lo que suele cambiar al bajar el target.
         targetSdk = 28
-        versionCode = 202612011
-        versionName = "3.1.0"
+        versionCode = 202612071
+        versionName = "3.2.0"
 
         // Diagnostic-log delivery goes through a write-only relay (tools/log-relay, a Cloudflare Worker that
         // holds the Telegram token). Only the relay URL ships in the APK — never the bot token: R8 leaves
