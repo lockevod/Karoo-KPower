@@ -25,6 +25,28 @@ private const val KNEE_FRACTION = 0.8
 // which is exactly what separates (identifies) Crr from CdA in the regression.
 private const val CALIB_MIN_SPEED_MS = 1.5
 
+// Suelo de potencia mientras se pedalea, como fracción del FTP. Empírico, NO física: el modelo deduce la
+// potencia de velocidad+pendiente y no puede ver la que el ciclista mete ANTES de que cambie el terreno
+// (anticipa la rampa, ~2 s) ni la que disipan frenos/terreno, así que en llano/bajada pedaleando cae
+// cerca de 0 W. Medido con RideReplayTest en 6 marchas (2026-12-07), elegido con límites de energía
+// por tramo, no solo RMSE: 0,13 mejora llano en las 5 MTB, bajada ≤ +4 %, subidas intactas, RMSE mejor
+// en las 6; 0,17 (40 W) ya pasaba la bajada a +10 %.
+// shortcut: todas las marchas son del mismo ciclista (FTP 232), así que la escala con FTP no está
+// validada; revisar con marchas de otros ciclistas/FTP.
+private const val PEDALLING_FLOOR_FTP_FRACTION = 0.13
+
+// The CADENCE stream is read with noCheck (no timeout), so a sensor whose callbacks stop silently leaves its
+// last Streaming value cached. Require a fresh receipt; if the Karoo ever skips re-emitting an unchanged
+// cadence this only turns the floor OFF (3.1.0 behaviour), never on.
+private const val CADENCE_FRESH_MS = 5_000L
+
+/**
+ * Whether the pedalling floor may apply this tick: moving, with a LIVE speed (a held `moving` during a
+ * speed dropout would publish the floor with speed 0) and a cadence received in the last [CADENCE_FRESH_MS].
+ */
+fun pedallingFloorEligible(moving: Boolean, speedStreaming: Boolean, cadenceStreaming: Boolean, msSinceCadence: Long): Boolean =
+    moving && speedStreaming && cadenceStreaming && msSinceCadence in 0..CADENCE_FRESH_MS
+
 class CyclingWattageEstimator(
     private val gravity: Double = 9.80665,
     private val slope:  Double,
@@ -100,6 +122,15 @@ class CyclingWattageEstimator(
         // and only compresses high positives, so a big acceleration spike can't yield an absurd value.
         return applyPowerCap(roadLoadPower + inertiaPower)
     }
+
+    /**
+     * Minimum power (W) while pedalling, applied by the caller as `max(floor, signed total)` on moving
+     * samples. 0 when not pedalling, without a valid FTP, or when pedalling is not MEASURED: with no
+     * live cadence [isPedaling] is the movement proxy, true while coasting too, and the floor would
+     * invent watts on every descent. See [PEDALLING_FLOOR_FTP_FRACTION].
+     */
+    fun pedallingFloorW(cadenceMeasured: Boolean): Double =
+        if (cadenceMeasured && isPedaling && ftp.isFinite() && ftp > 0.0) PEDALLING_FLOOR_FTP_FRACTION * ftp else 0.0
 
     /**
      * Field-calibration regressors for ONE sample: returns (Y, X1, X2) such that `Y = Crr_eff·X1 +

@@ -3,10 +3,10 @@
   "packageName": "com.enderthor.kpower",
   "latestApkUrl": "https://github.com/lockevod/Karoo-KPower/releases/latest/download/kpower.apk",
   "iconUrl": "https://github.com/lockevod/Karoo-KPower/releases/latest/download/karoo-power_hr.png",
-  "latestVersion": "3.0.0",
-  "latestVersionCode": 202609071,
+  "latestVersion": "3.2.0",
+  "latestVersionCode": 202612071,
   "developer": "Enderthor",
   "description": "Adds a virtual power meter to your Karoo, estimating power from a physics model when you don't have a real power meter. With a real ANT+ meter, it records the Cycling Dynamics the Karoo can't.",
-  "releaseNotes": "More accurate power: fresher grade + auto surface from offline maps. New: multi-bike per ride profile, real ANT+ meter with Cycling Dynamics, power offset. Less battery use. The weight field now means bike + gear — re-check yours. Coming from <1.9.5? Uninstall first.",
+  "releaseNotes": "More accurate estimate: grade from altitude first (route profile only as fallback), and with a cadence sensor no more near-0 W while pedalling on flats and descents. Coming from <1.9.5? Uninstall first.",
   "tags": ["entertainment","health","performance"]
 }

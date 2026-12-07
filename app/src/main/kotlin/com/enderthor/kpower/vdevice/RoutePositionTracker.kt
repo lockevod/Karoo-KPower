@@ -26,3 +26,19 @@ object RoutePositionTracker {
         return d
     }
 }
+
+/**
+ * Fuente de pendiente por tick: ALTITUD > RUTA > grade del Karoo.
+ *
+ * La ruta va detrás de la altitud porque, medido contra un medidor real en dos marchas MTB
+ * (2026-11-15 y 2026-12-06, `RideReplayTest`, pareado por pendiente neutral), la altitud dio menos
+ * RMSE en TODOS los tramos (subida >6 %: 87,5 → 40,1 W) y mejor energía en subida (−10,7 % → −1,5 %).
+ * El perfil de la ruta es más suave que el terreno y su posición puede ir desfasada (06-dic: ~10 s).
+ * La ruta queda para cuando no hay pendiente de altitud (parado, sin stream de elevación).
+ * [compensated] es la salida del compensador (altitud si la hay, si no el grade del Karoo).
+ */
+fun selectGrade(altGrade: Double?, compensated: Double, routeGrade: Double?): Pair<Double, String> = when {
+    altGrade != null -> compensated to "alt"
+    routeGrade != null -> routeGrade to "route"
+    else -> compensated to "karoo"
+}
