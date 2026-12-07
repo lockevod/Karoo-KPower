@@ -60,6 +60,10 @@ class RideReplayTest {
         // Superficie EFECTIVA que usó el motor (SURFACE effective= del log). Solo la tienen los
         // fixtures grabados con la superficie viva funcionando; los demás caen al preset.
         val surface: KarooSurface? = null,
+        // Solo fixtures con log de diagnóstico: est_power que grabó el dispositivo y la pendiente
+        // `used=` del log (incluye la de RUTA, que este replay no reproduce).
+        val deviceEstW: Double? = null, val deviceSlopePct: Double? = null,
+        val deviceSlopeSrc: String? = null,
     )
 
     private fun load(fixture: String = "ride-2026-09-06-mtb.csv"): List<Tick> {
@@ -69,7 +73,8 @@ class RideReplayTest {
             val c = line.split(",")
             fun d(i: Int) = c.getOrNull(i)?.takeIf { it.isNotEmpty() }?.toDouble()
             Tick(c[0].toLong(), d(1), d(2), d(3), d(4), d(5), d(6), d(7), d(8), d(9),
-                c.getOrNull(10)?.takeIf { it.isNotEmpty() }?.let { KarooSurface.valueOf(it) })
+                c.getOrNull(10)?.takeIf { it.isNotEmpty() }?.let { KarooSurface.valueOf(it) },
+                d(11), d(12), c.getOrNull(13)?.takeIf { it.isNotEmpty() })
         }
     }
 
@@ -94,6 +99,16 @@ class RideReplayTest {
         slopesOut: DoubleArray? = null,
         // Factor de rodadura por superficie; por defecto el de producción (KarooSurface.factor).
         surfaceFactor: (KarooSurface) -> Double = { it.factor },
+        // Si se pasa, sustituye la pendiente calculada (p. ej. la `used=` del dispositivo).
+        slopeIn: DoubleArray? = null,
+        // Experimento: pedaleando, una deceleración no resta potencia (la disipan frenos/terreno).
+        clampDecelWhilePedaling: Boolean = false,
+        // Experimento físico: pedaleando, solo esta fracción de la deceleración resta potencia
+        // (el resto lo disipan frenos/terreno). 1 = producción, 0 = clampDecelWhilePedaling.
+        decelFactorWhilePedaling: Double = 1.0,
+        // Experimento: pedaleando y en movimiento, la potencia no baja de este suelo (W). Solo fuera
+        // de asfalto si [floorOffroadOnly].
+        pedalFloorW: Double = 0.0, floorOffroadOnly: Boolean = false,
     ): DoubleArray {
         val accelerationTracker = AccelerationTracker()
         val gradeHold = GradeHold()
@@ -138,8 +153,8 @@ class RideReplayTest {
             if (reseedForHold || gradeHold.noteAltGradeAvailable(altGrade != null))
                 gradeCompensator.reseed()
             val compensated = gradeCompensator.update(altGrade ?: lastGoodSlope, nowMs)
-            val slopePercent = if (gradeSrc == GradeSrc.LEGACY)
-                legacySmoother.update(lastGoodSlope, nowMs) else compensated
+            val slopePercent = slopeIn?.get(i)?.takeIf { it.isFinite() }
+                ?: if (gradeSrc == GradeSrc.LEGACY) legacySmoother.update(lastGoodSlope, nowMs) else compensated
             slopesOut?.set(i, slopePercent)
 
             val isPedaling = if (t.cadence != null) cadenceGate.update(t.cadence, nowMs)
@@ -166,9 +181,24 @@ class RideReplayTest {
                 // Se replica el comportamiento real, no el ideal.
                 temperatureC = t.wxTempC,
                 pressurePa = t.wxPressureHpa?.times(100.0),
-                acceleration = acceleration,
+                acceleration = when {
+                    clampDecelWhilePedaling && isPedaling -> maxOf(0.0, acceleration)
+                    isPedaling && acceleration < 0.0 -> acceleration * decelFactorWhilePedaling
+                    else -> acceleration
+                },
             )
-            out[i] = maxOf(0.0, est.calculateCyclingWattage())
+            val surf = t.surface ?: SURFACE
+            // Producción: suelo = est.pedallingFloorW() en movimiento (PowerEstimationEngine). Los brazos
+            // experimentales lo sustituyen por un valor fijo; pedalFloorW < 0 lo desactiva (pre-suelo).
+            val floor = when {
+                !moving -> 0.0
+                pedalFloorW < 0.0 -> 0.0
+                pedalFloorW == 0.0 -> est.pedallingFloorW(cadenceMeasured = pedallingFloorEligible(
+                    moving, t.speed != null, t.cadence != null, msSinceCadence = 0))
+                isPedaling && (!floorOffroadOnly || surf != KarooSurface.ASPHALT) -> pedalFloorW
+                else -> 0.0
+            }
+            out[i] = maxOf(floor, est.calculateCyclingWattage())
             // Alimenta el calibrador de campo con la potencia REAL, igual que hace el motor
             // (engine.realPowerProvider) cuando hay un medidor activo.
             // D6: production sólo alimenta el calibrador con pendiente FRESCA — un grade
@@ -826,6 +856,163 @@ class RideReplayTest {
                     print("  %s %+6.1f %%".format(t, 100.0 * sel.sumOf { model[it] } / sel.sumOf { real[it] } - 100.0))
                 }
                 println()
+            }
+        }
+    }
+
+    /** Pendiente "oráculo": altitud centrada ±[w] s (no causal: mira al futuro). Cota superior de lo
+     *  que una pendiente sin retraso aportaría; NO es implementable tal cual en producción. */
+    private fun oracleSlope(ticks: List<Tick>, w: Int): DoubleArray {
+        val dist = DoubleArray(ticks.size).also { a -> for (i in 1 until a.size) a[i] = a[i - 1] + (ticks[i].speed ?: 0.0) }
+        return DoubleArray(ticks.size) { i ->
+            val a = maxOf(0, i - w); val b = minOf(ticks.size - 1, i + w)
+            val d = dist[b] - dist[a]; val ea = ticks[a].alt; val eb = ticks[b].alt
+            if (d > 2.0 * w && ea != null && eb != null) 100.0 * (eb - ea) / d else Double.NaN
+        }
+    }
+
+    private fun terrainLine(lbl: String, ticks: List<Tick>, e: DoubleArray, slopes: DoubleArray) {
+        val idx = ticks.indices.filter { ticks[it].realW != null }
+        val real = idx.map { ticks[it].realW!! }
+        val model = idx.map { e[it] }
+        val err = real.indices.map { model[it] - real[it] }
+        print("  %-24s total %+5.1f %%  RMSE %5.1f |".format(
+            lbl, 100.0 * model.sum() / real.sum() - 100.0, sqrt(err.sumOf { it * it } / err.size)))
+        for ((lo, hi, t) in listOf(
+            Triple(-99.0, -2.0, "bajada"), Triple(-2.0, 2.0, "llano"),
+            Triple(2.0, 6.0, "sub2-6"), Triple(6.0, 99.0, "sub>6"),
+        )) {
+            val sel = idx.indices.filter { slopes[idx[it]] >= lo && slopes[idx[it]] < hi }
+            if (sel.size < 30) continue
+            print("  %s %+6.1f %% (%4.0f kJ)".format(t,
+                100.0 * sel.sumOf { model[it] } / sel.sumOf { real[it] } - 100.0, sel.sumOf { real[it] } / 1000))
+        }
+        println()
+    }
+
+    /**
+     * Marcha MTB del 2026-12-06 (12,7 km / 327 m, v3.1.0, superficie viva, ruta cargada a ratos).
+     * Viento/temperatura/presión y superficie salen del log de diagnóstico del propio dispositivo
+     * (lo que consumió el motor), no de una reconstrucción. Masa declarada 84,5 kg (bici 16 + 68,5).
+     */
+    @Test
+    fun `06-dic replay frente al dispositivo`() = deviceVsReplay("ride-2026-12-06-mtb.csv")
+
+    /** MTB 2026-11-15, misma bici y masa; ruta en el 67 % de las muestras. */
+    @Test
+    fun `15-nov replay frente al dispositivo`() = deviceVsReplay("ride-2026-11-15-mtb.csv")
+
+    private fun deviceVsReplay(fixture: String) {
+        val ticks = load(fixture)
+        val rider = 84.5 - BIKE_MASS
+        println("=== $fixture: medidor vs dispositivo vs replay (84,5 kg) ===")
+        val devSlope = DoubleArray(ticks.size) { ticks[it].deviceSlopePct ?: Double.NaN }
+        val devEst = DoubleArray(ticks.size) { ticks[it].deviceEstW ?: 0.0 }
+        val devSlopeFilled = DoubleArray(ticks.size).also { a ->
+            var last = 0.0; for (i in a.indices) { ticks[i].deviceSlopePct?.let { last = it }; a[i] = last }
+        }
+        terrainLine("dispositivo (FIT)", ticks, devEst, devSlopeFilled)
+        val s1 = DoubleArray(ticks.size)
+        val r1 = replay(ticks, rider, slopesOut = s1)
+        terrainLine("replay altitud", ticks, r1, s1)
+        val s2 = DoubleArray(ticks.size)
+        val r2 = replay(ticks, rider, slopesOut = s2, slopeIn = devSlope)
+        terrainLine("replay pendiente disp.", ticks, r2, s2)
+        val idx = ticks.indices.filter { ticks[it].realW != null && ticks[it].deviceEstW != null }
+        println("  corr(replay altitud, dispositivo) = %.3f".format(corr(idx.map { r1[it] }, idx.map { devEst[it] })))
+        println("  corr(replay pend. disp., dispositivo) = %.3f".format(corr(idx.map { r2[it] }, idx.map { devEst[it] })))
+        // ¿Empeora la pendiente de RUTA? Mismas muestras, separadas por la fuente que usó el dispositivo.
+        println("  por fuente de pendiente del dispositivo (solo en movimiento, v>1 m/s):")
+        for (src in listOf("route", "alt", "karoo")) {
+            val sel = idx.filter { ticks[it].deviceSlopeSrc == src && (ticks[it].speed ?: 0.0) > 1.0 }
+            if (sel.size < 30) continue
+            val real = sel.map { ticks[it].realW!! }
+            fun stat(m: List<Double>) = "%+5.1f %% RMSE %5.1f".format(100.0 * m.sum() / real.sum() - 100.0,
+                sqrt(real.indices.sumOf { (m[it] - real[it]).pow(2) } / real.size))
+            println("    %-6s n=%4d real %5.1f W | dispositivo %s | replay altitud %s".format(
+                src, sel.size, real.average(), stat(sel.map { devEst[it] }), stat(sel.map { r1[it] })))
+        }
+        // Comparación PAREADA: mismas muestras para los tres, agrupadas por una pendiente NEUTRAL
+        // (altitud centrada ±5 s, no causal, que no usa ningún brazo). Agrupar cada brazo por su
+        // propia pendiente compara muestras distintas (revisión adversarial 2026-12-07).
+        val dist = DoubleArray(ticks.size).also { a -> for (i in 1 until a.size) a[i] = a[i - 1] + (ticks[i].speed ?: 0.0) }
+        val neutral = DoubleArray(ticks.size) { i ->
+            val a = maxOf(0, i - 5); val b = minOf(ticks.size - 1, i + 5)
+            val d = dist[b] - dist[a]; val ea = ticks[a].alt; val eb = ticks[b].alt
+            if (d > 8.0 && ea != null && eb != null) 100.0 * (eb - ea) / d else Double.NaN
+        }
+        println("  PAREADO por pendiente neutral, solo ticks src=route en movimiento:")
+        for ((lo, hi, t) in listOf(Triple(-99.0, -2.0, "bajada"), Triple(-2.0, 2.0, "llano"),
+                Triple(2.0, 6.0, "sub2-6"), Triple(6.0, 99.0, "sub>6"))) {
+            val sel = idx.filter { ticks[it].deviceSlopeSrc == "route" && (ticks[it].speed ?: 0.0) > 1.0 &&
+                neutral[it] >= lo && neutral[it] < hi }
+            if (sel.size < 30) continue
+            val real = sel.map { ticks[it].realW!! }
+            fun stat(m: List<Double>) = "%+6.1f %% RMSE %5.1f".format(100.0 * m.sum() / real.sum() - 100.0,
+                sqrt(real.indices.sumOf { (m[it] - real[it]).pow(2) } / real.size))
+            println("    %-7s n=%4d real %5.1f kJ | ruta(disp.) %s | altitud(replay) %s".format(
+                t, sel.size, real.sum() / 1000, stat(sel.map { devEst[it] }), stat(sel.map { r1[it] })))
+        }
+        // Dentro de los tramos con ruta: ¿la pendiente de ruta se parece a la de altitud?
+        val rs = idx.filter { ticks[it].deviceSlopeSrc == "route" && (ticks[it].speed ?: 0.0) > 1.0 }
+        val diff = rs.map { devSlopeFilled[it] - s1[it] }
+        println("    ruta - altitud: media %+.2f pp, RMSE %.2f pp, corr %.2f".format(diff.average(),
+            sqrt(diff.sumOf { it * it } / diff.size), corr(rs.map { devSlopeFilled[it] }, rs.map { s1[it] })))
+    }
+
+    /** Palancas sin histórico, puntuadas en TODOS los fixtures (n=1 ya nos engañó varias veces). */
+    @Test
+    fun `palancas para llano y bajada en todos los fixtures`() {
+        data class Arm(val lbl: String, val clamp: Boolean = false, val lead: Double? = null,
+                       val tau: Double? = null, val gravel: Double? = null,
+                       val floor: Double = 0.0, val offroad: Boolean = false, val oracle: Int = 0,
+                       val decelF: Double = 1.0, val delay: Int = 0)
+        val arms = listOf(
+            Arm("produccion"),
+            Arm("sin suelo (3.1.0)", floor = -1.0),
+            Arm("decel>=0 pedaleando", clamp = true),
+            Arm("lead 3 s", lead = 3.0),
+            Arm("lead 4 s tau 500", lead = 4.0, tau = 500.0),
+            Arm("grava x1,25 (ref)", gravel = 1.25),
+            Arm("decel>=0 + lead 3", clamp = true, lead = 3.0),
+            Arm("decel x0,5 pedaleando", decelF = 0.5),
+            Arm("decel x0,7 pedaleando", decelF = 0.7),
+            Arm("oraculo +-2 s", oracle = 2),
+            Arm("oraculo +-5 s", oracle = 5),
+            // IMPLEMENTABLE: la ventana centrada ±2 s exige esperar 2 s, así que la salida se emite 2 s tarde.
+            Arm("centrada +-2 s, emitida 2 s tarde", oracle = 2, delay = 2),
+            Arm("centrada +-3 s, emitida 3 s tarde", oracle = 3, delay = 3),
+            Arm("suelo 0,10 FTP (23 W)", floor = 0.10 * FTP),
+            Arm("suelo 0,13 FTP (30 W)", floor = 0.13 * FTP),
+            Arm("suelo 40 W pedaleando", floor = 40.0),
+            Arm("suelo 60 W pedaleando", floor = 60.0),
+            Arm("suelo 60 W fuera asfalto", floor = 60.0, offroad = true),
+            Arm("suelo 80 W fuera asfalto", floor = 80.0, offroad = true),
+        )
+        for ((fx, total) in listOf(
+            "ride-2026-12-06-mtb.csv" to 84.5, "ride-2026-11-15-mtb.csv" to 84.5, "ride-2026-09-24-mtb.csv" to 85.0,
+            "ride-2026-09-20-mtb.csv" to 85.0, "ride-2026-09-06-mtb.csv" to 85.0,
+            "ride-2026-08-19-road.csv" to 85.0,
+        )) {
+            val ticks = load(fx)
+            println("=== $fx ($total kg) — cubos FIJOS por la pendiente de producción ===")
+            // Todos los brazos se agrupan con la MISMA máscara (la pendiente de producción): agrupar
+            // cada brazo por su propia pendiente cambia qué muestras caen en "llano" (revisión Codex).
+            val prodSlopes = DoubleArray(ticks.size).also { replay(ticks, total - BIKE_MASS, slopesOut = it) }
+            for (a in arms) {
+                val slopes = DoubleArray(ticks.size)
+                val e0 = replay(ticks, total - BIKE_MASS, slopesOut = slopes, clampDecelWhilePedaling = a.clamp,
+                    leadSeconds = a.lead, tauMs = a.tau, pedalFloorW = a.floor, floorOffroadOnly = a.offroad,
+                    slopeIn = if (a.oracle > 0) oracleSlope(ticks, a.oracle) else null,
+                    decelFactorWhilePedaling = a.decelF,
+                    surfaceFactor = { if (it == KarooSurface.GRAVEL && a.gravel != null) a.gravel else it.factor })
+                // Retraso de emisión: el valor calculado para t sale en t+delay (FIT y pantalla son en vivo).
+                val e = DoubleArray(e0.size) { i -> if (i >= a.delay) e0[i - a.delay] else 0.0 }
+                terrainLine(a.lbl, ticks, e, prodSlopes)
+                if (a.lbl == "produccion") java.io.File("build/replay-$fx").printWriter().use { w ->
+                    w.println("est_w,slope_pct")
+                    for (i in ticks.indices) w.println("%.2f,%.3f".format(java.util.Locale.ROOT, e[i], slopes[i]))
+                }
             }
         }
     }

@@ -179,12 +179,12 @@ class PowerEstimationEngine(
         // falta 4). No tocar sin más de una marcha de evidencia.
         val gradeCompensator = GradeLeadCompensator(tauMs = 1_000.0, leadSeconds = 2.0)
         val routeGradeSmoother = GradeSmoother(tauMs = 1_000.0, maxDtMs = 3_000L)
-        val routeGradeGuard = RouteGradeGuard()
         val gradeHold = GradeHold(maxHoldMs = GRADE_MAX_HOLD_MS)
         val cadenceGate = CadenceGate()
         var movingTicks = 0
         var lastGoodElevation = 0.0
         val gpsMotion = GpsMotion()
+        @Volatile var lastCadenceMs = 0L
     }
     // ponytail: 0.0 here is a MEASUREMENT masquerading as "unknown" — with no elevation stream AND no
     // weather pressure, airDensity falls back to sea-level ISA and over-estimates aero ~25 % at 2000 m.
@@ -428,6 +428,8 @@ class PowerEstimationEngine(
                 // the correct fallback: a non-Streaming cadence makes the estimator fall back to the
                 // movement-based pedalling proxy below, which is right before the real stream arrives.
                 karooSystem.streamDataMonitorFlow(DataType.Type.CADENCE, noCheck = true)
+                    // Receipt time of a REAL emission (combine re-uses the cached value on every tick).
+                    .onEach { if (it is StreamState.Streaming) st.lastCadenceMs = System.currentTimeMillis() }
                     .onStart { emit(StreamState.NotAvailable) },
                 karooSystem.headwindFlow(context, location),
                 powerConfigFlow,
@@ -485,9 +487,8 @@ class PowerEstimationEngine(
                     val elevStream = bundle.values.elevation
                     if (elevStream is StreamState.Streaming) st.lastGoodElevation = elevStream.getValueOrDefault()
                     val heldElevation = st.lastGoodElevation
-                    // Prioridad de pendiente: RUTA (C, retardo ~0) > ALTITUD (Fase 1, fresca) > grade del
-                    // Karoo (retrasado, último recurso). El grade de ruta va por un EMA corto (sin lead, ya
-                    // es instantáneo); altitud/Karoo por el compensador con lead.
+                    // Prioridad de pendiente: ALTITUD > RUTA > grade del Karoo (ver selectGrade). El grade
+                    // de ruta va por un EMA corto (sin lead); altitud/Karoo por el compensador con lead.
                     val altGrade = if (elevStream is StreamState.Streaming)
                         st.altitudeGradeDeriver.update(speedMs, heldElevation, nowMs) else null
                     val routePos = if (onRoute) RoutePositionTracker.distanceAlong(
@@ -503,7 +504,7 @@ class PowerEstimationEngine(
                     } else null
                     // Alimenta SIEMPRE el compensador (aunque usemos ruta) para que su EMA/derivada no se
                     // enfríen y disparen un pico de lead al volver a altitud/Karoo tras un tramo en ruta
-                    // (revisión adversarial #3). Solo usamos su salida cuando no hay grade de ruta.
+                    // (revisión adversarial #3).
                     // The compensator's INPUT SOURCE switches here between the altitude-derived grade
                     // and the Karoo grade, and the two differ systematically (the Karoo's lags ~6 s —
                     // the whole reason the altitude path exists). That switch is a step exactly like a
@@ -512,21 +513,9 @@ class PowerEstimationEngine(
                     if (reseedForHold || st.gradeHold.noteAltGradeAvailable(altGrade != null))
                         st.gradeCompensator.reseed()
                     val compensated = st.gradeCompensator.update(altGrade ?: lastGoodSlope, nowMs)
-                    val slopePercent: Double
-                    val gradeSrc: String
-                    // Smoother fed even when the guard rejects the tick, so it is warm when route is trusted again.
+                    // Smoother fed every tick so it is warm whenever route becomes the source.
                     val routeSmoothed = routeGrade?.let { st.routeGradeSmoother.update(it, nowMs) }
-                    // Judge the value actually used (smoothed), not the raw one.
-                    if (routeSmoothed != null && st.routeGradeGuard.trusted(
-                            routeSmoothed, altGrade,
-                            if (slopeStream is StreamState.Streaming) lastGoodSlope else null,
-                        )) {
-                        slopePercent = routeSmoothed
-                        gradeSrc = "route"
-                    } else {
-                        slopePercent = compensated
-                        gradeSrc = if (altGrade != null) "alt" else "karoo"
-                    }
+                    val (slopePercent, gradeSrc) = selectGrade(altGrade, compensated, routeSmoothed)
                     val tempC: Double? = bundle.weatherTempC ?: run {
                         if (config.useKarooTemp && bundle.karooTemp is StreamState.Streaming)
                             bundle.karooTemp.getValueOrDefault() - KAROO_TEMP_SENSOR_BIAS_C else null
@@ -571,7 +560,8 @@ class PowerEstimationEngine(
                         userMass, config, bundle.values, slopePercent, heldElevation, acceleration, tempC, pressurePa, userFtp, isPedaling
                     )
                     // calculateCyclingWattage returns the cap applied to the SIGNED total (so a big
-                    // acceleration spike can't show an absurd instant value); we floor it to ≥0 here.
+                    // acceleration spike can't show an absurd instant value); we floor it here — to 0, or
+                    // to the pedalling floor below.
                     // Floor PER SAMPLE — a real power meter never reports negative, so for the comparison
                     // (and NP, which 4th-powers values) to be apples-to-apples the estimate must floor too.
                     // GPS-acceleration noise is handled by AccelerationTracker's EMA, not by allowing
@@ -583,8 +573,13 @@ class PowerEstimationEngine(
                     val rawSigned = est.calculateCyclingWattage()
                     // Manual per-bike correction of the estimate (identity when both are 0). Applied to the
                     // floored value so the recorded/broadcast/NP watts all reflect it (single choke point).
+                    // Pedalling floor (see CyclingWattageEstimator): only moving, with live speed and fresh cadence.
+                    val floorW = est.pedallingFloorW(cadenceMeasured = pedallingFloorEligible(
+                        moving, bundle.values.speed is StreamState.Streaming, cadenceLive,
+                        System.currentTimeMillis() - st.lastCadenceMs,
+                    ))
                     val instantW = applyPowerOffset(
-                        maxOf(0.0, rawSigned),
+                        maxOf(floorW, rawSigned),
                         config.estPowerFactorPct.toDoubleLocale(),
                         config.estPowerOffsetW.toDoubleLocale(),
                     )
