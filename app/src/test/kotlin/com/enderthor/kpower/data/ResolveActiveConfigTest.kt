@@ -1,7 +1,6 @@
 package com.enderthor.kpower.data
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ResolveActiveConfigTest {
@@ -11,17 +10,17 @@ class ResolveActiveConfigTest {
 
     @Test fun `profile mapping wins`() {
         val list = listOf(cfg(0, active = true), cfg(1, profileId = "P2"))
-        assertEquals(1, resolveActiveConfig(list, "P2")?.id)
+        assertEquals(1, resolveActiveConfig(list, "P2").id)
     }
     @Test fun `falls back to isActive when no profile match`() {
         val list = listOf(cfg(0), cfg(1, active = true))
-        assertEquals(1, resolveActiveConfig(list, "PX")?.id)
+        assertEquals(1, resolveActiveConfig(list, "PX").id)
     }
     @Test fun `falls back to first when nothing matches`() {
         val list = listOf(cfg(0), cfg(1))
-        assertEquals(0, resolveActiveConfig(list, null)?.id)
+        assertEquals(0, resolveActiveConfig(list, null).id)
     }
-    @Test fun `null on empty list`() {
-        assertNull(resolveActiveConfig(emptyList(), "P1"))
+    @Test fun `default bike on empty list`() {
+        assertEquals(previewConfigData.first(), resolveActiveConfig(emptyList(), "P1"))
     }
 }

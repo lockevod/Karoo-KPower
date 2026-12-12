@@ -111,6 +111,7 @@ fun ConfigDataAppNavHost(modifier: Modifier = Modifier, navController: NavHostCo
                 // wouldn't match for remove() and a fixed index could drift.
                 DetailScreen(
                     configdata = r,
+                    canDelete = configDatas.size > 1,
                     onUpdate = { updated ->
                         val idx = configDatas.indexOfFirst { it.id == updated.id }
                         if (idx >= 0) {

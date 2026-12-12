@@ -130,4 +130,38 @@ class CyclingWattageEstimatorTest {
         val p = estimator(isPedaling = false, isforce = false).calculateCyclingWattage()
         assertEquals(0.0, p, 1e-9)
     }
+
+    @Test
+    fun `pedalling floor is 13 percent of FTP`() {
+        assertEquals(0.13 * 250.0, estimator(ftp = 250.0).pedallingFloorW(cadenceMeasured = true), 1e-9)
+    }
+
+    @Test
+    fun `no pedalling floor when coasting`() {
+        assertEquals(0.0, estimator(isPedaling = false).pedallingFloorW(cadenceMeasured = true), 0.0)
+    }
+
+    @Test
+    fun `no pedalling floor without a valid FTP`() {
+        assertEquals(0.0, estimator(ftp = 0.0).pedallingFloorW(cadenceMeasured = true), 0.0)
+        assertEquals(0.0, estimator(ftp = Double.NaN).pedallingFloorW(cadenceMeasured = true), 0.0)
+    }
+
+    @Test
+    fun `no pedalling floor when pedalling is only inferred from movement`() {
+        // Without a cadence sensor isPedaling == moving, so a floor would invent watts on every coast.
+        assertEquals(0.0, estimator(isPedaling = true).pedallingFloorW(cadenceMeasured = false), 0.0)
+    }
+
+    @Test
+    fun `floor needs movement, live speed and a cadence received in the last 5 s`() {
+        assertEquals(true, pedallingFloorEligible(moving = true, speedStreaming = true, cadenceStreaming = true, msSinceCadence = 1_000))
+        assertEquals(false, pedallingFloorEligible(moving = false, speedStreaming = true, cadenceStreaming = true, msSinceCadence = 1_000))
+        // speed dropout: `moving` is held, but power is computed from speed 0 → no invented floor
+        assertEquals(false, pedallingFloorEligible(moving = true, speedStreaming = false, cadenceStreaming = true, msSinceCadence = 1_000))
+        assertEquals(false, pedallingFloorEligible(moving = true, speedStreaming = true, cadenceStreaming = false, msSinceCadence = 1_000))
+        // cadence callbacks stopped silently while the last Streaming value is still cached
+        assertEquals(false, pedallingFloorEligible(moving = true, speedStreaming = true, cadenceStreaming = true, msSinceCadence = 5_001))
+        assertEquals(false, pedallingFloorEligible(moving = true, speedStreaming = true, cadenceStreaming = true, msSinceCadence = -1))
+    }
 }

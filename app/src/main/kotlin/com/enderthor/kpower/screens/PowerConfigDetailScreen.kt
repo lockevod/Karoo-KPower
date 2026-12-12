@@ -47,7 +47,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(configdata: ConfigData, onUpdate: (ConfigData) -> Unit, onDelete: () -> Unit, onBack: () -> Unit) {
+fun DetailScreen(configdata: ConfigData, onUpdate: (ConfigData) -> Unit, onDelete: () -> Unit, onBack: () -> Unit, canDelete: Boolean = true) {
     val ctx = LocalContext.current
     val karooSystem = remember { KarooSystemService(ctx) }
     DisposableEffect(Unit) {
@@ -565,8 +565,9 @@ fun DetailScreen(configdata: ConfigData, onUpdate: (ConfigData) -> Unit, onDelet
             }
 
             // No Save/Cancel: edits auto-save (see the LaunchedEffect above), the back arrow returns.
-            // Delete is always available — it's also how a just-created bike is discarded.
-            FilledTonalButton(modifier = Modifier
+            // Delete is how a just-created bike is discarded — but never the LAST bike: an empty list
+            // left the estimator without a config (est NaN for a whole ride, 2026-11-30).
+            if (canDelete) FilledTonalButton(modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(

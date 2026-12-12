@@ -7,6 +7,24 @@ potencia con un modelo físico (pendiente + resistencia a la rodadura + aerodin�
 del aire + aceleración, menos pérdidas de transmisión). Y si **tienes** un potenciómetro real, KPower
 puede leerlo para enriquecer el FIT grabado — con un **matiz de emparejamiento** importante (ver abajo).
 
+> **Novedades en 3.2:**
+> - **La pendiente sale primero de la altitud; el perfil de la ruta solo de respaldo.** Medido contra un
+>   potenciómetro real en dos salidas MTB, la pendiente de la ruta era la menos precisa (más suave que el
+>   terreno y con la posición a veces retrasada). Con la altitud primero el error segundo a segundo baja
+>   ~40 % en esos tramos y las subidas fuertes dejan de quedarse cortas (−11 % → −2 %).
+> - **Adiós a los casi 0 W pedaleando en llano y bajada:** con sensor de cadencia, el estimado ya no baja
+>   de ~13 % de tu FTP mientras pedaleas y ruedas (≈30 W con FTP 232). Probado en seis salidas con
+>   medidor real: menos error en las seis, llano y bajada más cerca del medidor, subidas igual. Sin sensor
+>   de cadencia no cambia nada.
+
+> **Novedades en 3.1:**
+> - **Adiós a los 0 W en repechos con ruta cargada:** en rampas cortas la posición sobre el perfil de la
+>   ruta puede desviarse unas decenas de metros y la pendiente salía con el signo cambiado. Ahora, si la
+>   pendiente de altitud y la del Karoo coinciden y la de la ruta no, KPower ignora la ruta esos segundos.
+> - **El estimado ya no se queda en blanco por no tener bici:** borrar la última bici dejaba el estimador
+>   sin configuración toda la salida. Ya no se puede borrar la última, y una lista vacía muestra (y usa)
+>   la bici por defecto.
+
 > **Novedades en 3.0 (gran salto respecto a 1.9.x):**
 > - **Estimador rehecho:** pendiente casi sin retraso (de la altitud y del perfil de la ruta cargada), término
 >   de aceleración, densidad del aire con temperatura/presión reales, rodadura según tu neumático y la
