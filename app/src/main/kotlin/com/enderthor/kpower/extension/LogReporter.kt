@@ -173,7 +173,8 @@ object LogReporter {
                     in 500..599 -> "Telegram server error (try again)."
                     else -> tgDesc ?: "HTTP ${response.statusCode}"
                 }
-                Timber.w("LogReporter: delivery failed — HTTP %d: %s", response.statusCode, respBody.take(200))
+                // HTTP 0 = the host never reached the network (no phone/Wi-Fi link); the reason is in `error`.
+                Timber.w("LogReporter: delivery failed — HTTP %d: %s %s", response.statusCode, response.error ?: "", respBody.take(200))
                 SendResult.Failure("Send failed: $hint")
             }
         } catch (e: Exception) {
