@@ -191,6 +191,14 @@ val bikeDotColors: List<Long> = listOf(
 // Semilla de primera instalación y plantilla de "bici nueva" (PowerConfigMainScreen.kt:168).
 // Los 14 kg de bikeMass son bici + EQUIPO (bidones llenos, herramientas, casco, ropa,
 // zapatillas), no el peso de catálogo: es lo que el modelo necesita y lo que pide la etiqueta.
+/** Bike + equipment mass (kg) used when the rider left the field blank, zero or unparseable: a blank
+ *  field used to put 0 kg of bike into the model and the calibrator. Same 14 kg as the seed below. */
+const val DEFAULT_BIKE_MASS_KG = 14.0
+
+/** The bike mass the model uses: the typed value (comma or dot), or [DEFAULT_BIKE_MASS_KG]. */
+fun ConfigData.bikeMassKg(): Double = bikeMass.trim().replace(',', '.').toDoubleOrNull()
+    ?.takeIf { it.isFinite() && it > 0.0 } ?: DEFAULT_BIKE_MASS_KG
+
 val previewConfigData = listOf(ConfigData(0,"Spark", true, "14.0","0.008","0.85","0.42","2.5","0.0","257", KarooSurface.GRAVEL, false, simpleMode = true, useProfileFtp = true))
 val defaultConfigData = Json.encodeToString(previewConfigData)
 

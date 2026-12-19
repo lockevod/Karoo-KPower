@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import com.enderthor.kpower.data.ConfigData
 import com.enderthor.kpower.data.RealKarooValues
 import com.enderthor.kpower.data.previewConfigData
+import com.enderthor.kpower.data.bikeMassKg
 import com.enderthor.kpower.data.GpsCoordinates
 import com.enderthor.kpower.data.KarooSurface
 import com.enderthor.kpower.data.SURFACE_MAX_AGE_MS
@@ -702,7 +703,7 @@ class PowerEstimationEngine(
 
         return CyclingWattageEstimator(
             slope = slopePercent / 100,
-            totalMass = userMass + config.bikeMass.toDoubleLocale(),
+            totalMass = userMass + config.bikeMassKg(),
             rollingResistanceCoefficient = config.rollingResistanceCoefficient.toDoubleLocale(),
             dragCoefficient = config.dragCoefficient.toDoubleLocale(),
             speed = speed,

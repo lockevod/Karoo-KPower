@@ -52,6 +52,7 @@ import com.enderthor.kpower.ant.batteryLevelOf
 import com.enderthor.kpower.ant.isAutoMeterLabel
 import com.enderthor.kpower.data.OpenMeteoCurrentWeatherResponse
 import com.enderthor.kpower.data.HeadwindStats
+import com.enderthor.kpower.data.bikeMassKg
 import com.enderthor.kpower.data.WEATHER_CHECK_INTERVAL_MS
 import com.enderthor.kpower.data.WEATHER_MAX_AGE_MS
 import com.enderthor.kpower.data.WEATHER_MIN_MOVE_KM
@@ -762,15 +763,16 @@ class KpowerExtension : KarooExtension("kpower", BuildConfig.VERSION_NAME)
             applicationContext.loadPreferencesFlow().first(), activeProfileIdFlow.value
         )
         val bikeId = cfg.id
-        val bikeKg = cfg.bikeMass?.toDoubleOrNull()
+        val bikeKg = cfg.bikeMassKg()
+        val bikeDefaulted = cfg.bikeMass.trim().replace(',', '.').toDoubleOrNull()?.let { it <= 0.0 } ?: true
         val riderKg = withTimeoutOrNull(5_000) {
             karooSystem.consumerFlow<UserProfile>().first()
         }?.weight?.toDouble()
         Timber.tag("CALIB").d(
             "bike=%s mass=%s (bici %s + perfil %s) cda=%.3f±%.3f (%s) n=%d | %s",
             bikeId?.toString() ?: "?",
-            if (bikeKg != null && riderKg != null) "%.1f".format(bikeKg + riderKg) else "?",
-            bikeKg?.let { "%.1f".format(it) } ?: "?", riderKg?.let { "%.1f".format(it) } ?: "?",
+            if (riderKg != null) "%.1f".format(bikeKg + riderKg) else "?",
+            "%.1f".format(bikeKg) + if (bikeDefaulted) " DEFAULT" else "", riderKg?.let { "%.1f".format(it) } ?: "?",
             fit.cda, fit.cdaSe, if (fit.cdaReliable) "ok" else "uncertain", fit.samples,
             fit.perSurface.joinToString(" ") { s ->
                 "${s.surface}:${s.crrEff?.let { "%.4f".format(it) } ?: "—"}±${s.crrSe?.let { "%.4f".format(it) } ?: "—"}(${s.samples}${if (s.reliable) "" else "?"})"
