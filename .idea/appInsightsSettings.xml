@@ -9,10 +9,10 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="com.enderthor.kpower" />
-                  <option name="mobileSdkAppId" value="1:228389100937:android:3dd7a0edf48597e485d558" />
-                  <option name="projectId" value="kpower-c822f" />
-                  <option name="projectNumber" value="228389100937" />
+                  <option name="appId" value="PLACEHOLDER" />
+                  <option name="mobileSdkAppId" value="" />
+                  <option name="projectId" value="" />
+                  <option name="projectNumber" value="" />
                 </ConnectionSetting>
               </option>
               <option name="signal" value="SIGNAL_UNSPECIFIED" />
