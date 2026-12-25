@@ -9,6 +9,11 @@ written straight into your ride FIT.
 
 🇪🇸 **Guía rápida en español:** [docs/guia-rapida.md](docs/guia-rapida.md) · Karoo OS ≥ 1.524.2003 (tested on Karoo 3).
 
+<p align="center">
+  <img src="docs/images/real-vs-estimated.png" width="240" alt="Karoo data page with power, 3 s power and NP from a real meter on the left and the KPower estimates on the right"><br>
+  Real meter (left) and KPower estimate (right) on the same ride. Second-by-second values can differ a lot; NP is closer.
+</p>
+
 ## What's new in 3.2
 
 - **Grade now comes from altitude first, the route profile only as a fallback.** Measured against a

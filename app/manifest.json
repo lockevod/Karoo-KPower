@@ -7,6 +7,9 @@
   "latestVersionCode": 202612071,
   "developer": "Enderthor",
   "description": "Adds a virtual power meter to your Karoo, estimating power from a physics model when you don't have a real power meter. With a real ANT+ meter, it records the Cycling Dynamics the Karoo can't.",
-  "releaseNotes": "More accurate estimate: grade from altitude first (route profile only as fallback), and with a cadence sensor no more near-0 W while pedalling on flats and descents. Coming from <1.9.5? Uninstall first.",
+  "releaseNotes": "More accurate power: grade from altitude first, no more near-0 W while pedalling on flats. Coming from <1.9.5? Uninstall first.",
+  "screenshotUrls": [
+    "https://raw.githubusercontent.com/lockevod/Karoo-KPower/main/docs/images/kpower.png"
+  ],
   "tags": ["entertainment","health","performance"]
 }

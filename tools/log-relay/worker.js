@@ -6,7 +6,7 @@
 // forwarding, deleting, and no access to the rest of the bot.
 //
 // Secrets (wrangler secret put ...): BOT_TOKEN, CHAT_ID
-// Var (wrangler.toml): ALLOWED_APPS = "kpower,kghost,ksafe"
+// Var (wrangler.toml): ALLOWED_APPS = "kpower,kghost,ksafe,kdouble"
 
 const MAX_BODY = 120 * 1024;          // Karoo chunks are <= 85 KB + multipart overhead
 const MAX_CAPTION = 1000;             // Telegram caption limit is 1024
