@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -310,8 +311,17 @@ class PowerEstimationEngine(
                 .map { (it.current.temperature) to (it.current.surfacePressure) }
                 .onStart { emit(null to null) }
 
-            val karooTempFlow = karooSystem.streamDataMonitorFlow(DataType.Type.TEMPERATURE, noCheck = true)
-                .onStart { emit(StreamState.NotAvailable) }
+            // Gate upstream of the subscription (same as useRouteSurface below): off by default, so the
+            // host must not deliver a TEMPERATURE stream nobody reads. NotAvailable keeps combine alive.
+            val karooTempFlow = combine(powerConfigFlow, activeProfileIdFlow) { cfgs, id ->
+                com.enderthor.kpower.data.resolveActiveConfig(cfgs, id).useKarooTemp
+            }
+                .distinctUntilChanged()
+                .flatMapLatest { on ->
+                    if (on) karooSystem.streamDataMonitorFlow(DataType.Type.TEMPERATURE, noCheck = true)
+                        .onStart { emit(StreamState.NotAvailable) }
+                    else flowOf(StreamState.NotAvailable)
+                }
 
             launch {
                 try {
