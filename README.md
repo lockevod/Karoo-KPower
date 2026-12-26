@@ -27,6 +27,8 @@ written straight into your ride FIT.
   and terrain, and it read close to 0 W there. Replayed on six rides with a real meter: lower error on
   all six, flats and descents closer to the meter, climbs unchanged. It only applies with live speed and
   live cadence; without a cadence sensor nothing changes.
+- **Slightly less background work during rides (3.2.1).** The Karoo temperature sensor is only read when
+  “Use Karoo temperature sensor as fallback?” is on. It is off by default. The estimate doesn't change.
 
 ## What's new in 3.1
 
