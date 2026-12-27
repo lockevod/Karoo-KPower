@@ -162,7 +162,7 @@ class GradeSmoother(
 
 /**
  * Deriva la pendiente desde el stream de ALTITUD (fresco) en vez del `grade` del Karoo (ya suavizado
- * ~6 s). Validado sobre FIT real: grade desde altitud → corr 0,60→0,82 y retardo 8→2 s (con lead), muy
+ * ~6 s). Validado sobre FIT real: grade desde altitud → corr 0,60→0,82, muy
  * por encima del lead sobre el grade del Karoo. `grade% = 100·Δaltitud / Σ(velocidad·dt)` sobre una
  * ventana causal corta — integra la distancia desde la velocidad que el motor ya consume, así que NO
  * necesita un stream nuevo.
@@ -176,7 +176,8 @@ class GradeSmoother(
 class AltitudeGradeDeriver(
     private val windowMs: Long = 4_000L,
     private val minTravelM: Double = 4.0,
-    private val emaTauMs: Double = 2_000.0,
+    // 1 s: con 2 s la cadena entera iba 2-3 s tarde frente al medidor (RideReplayTest, un solo ciclista).
+    private val emaTauMs: Double = 1_000.0,
     private val maxDtMs: Long = 10_000L,
 ) {
     private companion object { const val MIN_SPEED_FOR_GRADE_MS = 0.5 }
@@ -281,6 +282,12 @@ class GradeHold(
     fun reset() { slopePercent = 0.0; lastStreamMs = 0L; altAvailable = false }
 }
 
+// Sintonía del compensador en producción (pendiente de altitud). Compartida con RideReplayTest para que el
+// replay puntúe lo que corre en el Karoo. Con lead 4 el grade retrasado del Karoo puntúa mejor; con altitud, 2.
+internal const val ALT_GRADE_TAU_MS = 1_000.0
+internal const val ALT_GRADE_LEAD_S = 2.0
+internal const val ALT_GRADE_DERIV_TAU_MS = 1_500.0
+
 /**
  * Compensa el retardo del grade barométrico del Karoo (medido en campo: ~5 s del stream del Karoo +
  * ~3 s del pipeline). Sobre el EMA base ([GradeSmoother]) añade un término LEAD proporcional a la
@@ -290,7 +297,8 @@ class GradeHold(
  * - [tauMs] EMA base (1,5 s; el Karoo ya suaviza aguas arriba, no hace falta más).
  * - [leadSeconds] fuerza del lead (≈4 s = óptimo validado sobre FIT real: corr 0,60→0,71, retardo
  *   8→5 s, sin penalización de ruido; por encima de ~6 s el ruido empieza a ganar).
- * - [derivTauMs] la derivada se suaviza fuerte (~3 s) para NO amplificar el ruido de grade.
+ * - [derivTauMs] suaviza la derivada para NO amplificar el ruido de grade (3 s; el motor usa
+ *   [ALT_GRADE_DERIV_TAU_MS] porque la pendiente de altitud llega más fresca).
  * - [maxLeadPercent] acota el aporte del lead y [maxGradePercent] la salida, para que un salto de grade
  *   (túnel / pérdida de GPS) no dispare la potencia.
  * - Gap mayor que [maxDtMs] → re-siembra con el crudo (delega en [GradeSmoother]).

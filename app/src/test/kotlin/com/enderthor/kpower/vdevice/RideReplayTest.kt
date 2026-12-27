@@ -91,7 +91,7 @@ class RideReplayTest {
         ticks: List<Tick>, riderMass: Double, gradeSrc: GradeSrc = GradeSrc.ALTITUDE,
         calibrator: FieldCalibrator? = null, powerLoss: Double = POWER_LOSS,
         // null = los de producción para la fuente de altitud (PowerEstimationEngine.kt:117).
-        leadSeconds: Double? = null, tauMs: Double? = null,
+        leadSeconds: Double? = null, tauMs: Double? = null, derivTauMs: Double? = null,
         // Si se pasa, recibe la pendiente REALMENTE USADA por tick. Necesario para agrupar por
         // terreno: agrupar por el grade crudo del Karoo (~6 s tarde) mientras la estimación se
         // calculó con el de altitud asigna muestras al cubo equivocado, y como la potencia
@@ -118,8 +118,9 @@ class RideReplayTest {
         // (cambian dos variables a la vez), así que el A/B también publica la comparación a lead
         // IGUALADO, que es la limpia. Ver `A/B de fuente a lead igualado`.
         val gradeCompensator = GradeLeadCompensator(
-            tauMs = tauMs ?: if (gradeSrc == GradeSrc.ALTITUDE) 1_000.0 else 1_500.0,
-            leadSeconds = leadSeconds ?: if (gradeSrc == GradeSrc.ALTITUDE) 2.0 else 4.0,
+            tauMs = tauMs ?: if (gradeSrc == GradeSrc.ALTITUDE) ALT_GRADE_TAU_MS else 1_500.0,
+            leadSeconds = leadSeconds ?: if (gradeSrc == GradeSrc.ALTITUDE) ALT_GRADE_LEAD_S else 4.0,
+            derivTauMs = derivTauMs ?: if (gradeSrc == GradeSrc.ALTITUDE) ALT_GRADE_DERIV_TAU_MS else 3_000.0,
         )
         val altitudeGradeDeriver = AltitudeGradeDeriver()
         val cadenceGate = CadenceGate()
@@ -286,11 +287,11 @@ class RideReplayTest {
         val (alt, karooLead, legacy) = Triple(scores[0], scores[1], scores[2])
         println("  -> fix COMPLETO vs pre-fix: RMSE %.1f -> %.1f W (%+.1f %%), r(1s) %.3f -> %.3f".format(
             legacy.first, alt.first, 100.0 * alt.first / legacy.first - 100.0, legacy.second, alt.second))
-        // La aportación de la FUENTE, a lead igualado (misma tau y mismo lead en ambos brazos).
+        // La aportación de la FUENTE, a lead igualado (misma tau, mismo lead y misma derivTau en ambos brazos).
         // Comparar altitud@(1000,2) contra Karoo@(1500,4) mezclaría fuente y sintonía.
         for ((tau, lead) in listOf(1_000.0 to 2.0, 1_500.0 to 4.0)) {
-            val a = idx.map { replay(ticks, RIDER_MASS, GradeSrc.ALTITUDE, leadSeconds = lead, tauMs = tau)[it] }
-            val k = idx.map { replay(ticks, RIDER_MASS, GradeSrc.KAROO_LEAD, leadSeconds = lead, tauMs = tau)[it] }
+            val a = idx.map { replay(ticks, RIDER_MASS, GradeSrc.ALTITUDE, leadSeconds = lead, tauMs = tau, derivTauMs = ALT_GRADE_DERIV_TAU_MS)[it] }
+            val k = idx.map { replay(ticks, RIDER_MASS, GradeSrc.KAROO_LEAD, leadSeconds = lead, tauMs = tau, derivTauMs = ALT_GRADE_DERIV_TAU_MS)[it] }
             fun rmse(m: List<Double>) = sqrt(real.indices.sumOf { (m[it] - real[it]).pow(2) } / real.size)
             println("  -> fuente, a lead igualado (tau=%.0f L=%.0f): Karoo %.1f -> altitud %.1f W (%+.1f %%)".format(
                 tau, lead, rmse(k), rmse(a), 100.0 * rmse(a) / rmse(k) - 100.0))
@@ -691,6 +692,8 @@ class RideReplayTest {
         val idx = ticks.indices.filter { ticks[it].realW != null }
         val real = idx.map { ticks[it].realW!! }
         println("=== llano (-2..2 %) por cadena de pendiente, 85 kg, solo pedaleando ===")
+        // CERRADA el 2026-12-27: al acortar el EMA del deriver a 1 s y derivTau a 1,5 s, L4/t500 pasa a ser
+        // PEOR que produccion (20-sep 55,0 vs 48,5 W; 06-sep 54,5 vs 49,8 W). Lo de abajo es historico.
         // SEGUNDO FIXTURE para la decision pendiente de `mem:estimator-error-is-grade-lag`: sobre
         // el 06-sep, L=4/tau=500 puntuaba mejor que el L=2/tau=1000 de produccion (RMSE 52,3 vs
         // 58,8) y quedo anotado como "confirmar con un segundo fixture antes de tocar". Esta es la
@@ -701,7 +704,7 @@ class RideReplayTest {
         // ciclista, la misma bici y la misma zona: no son marchas independientes.
         run {
             val r30 = { v: List<Double> -> (29 until v.size).map { i -> v.subList(i - 29, i + 1).average() } }
-            println("=== 20-sep: sintonia del lead (la decision pendiente) ===")
+            println("=== 20-sep: sintonia del lead (decision cerrada) ===")
             for ((lbl, lead, tau) in listOf(
                 Triple("produccion L2 t1000", 2.0, 1_000.0),
                 Triple("candidato  L4 t500", 4.0, 500.0),
@@ -1014,6 +1017,33 @@ class RideReplayTest {
                     for (i in ticks.indices) w.println("%.2f,%.3f".format(java.util.Locale.ROOT, e[i], slopes[i]))
                 }
             }
+        }
+    }
+
+    /**
+     * Desfase de la estimación: el desplazamiento que minimiza el RMSE contra el medidor. La mayor parte lo
+     * ponen nuestros filtros (con la pendiente centrada, sin retardo, baja a 0-1 s). El tope de RMSE del
+     * 06-sep vigila ALT_GRADE_DERIV_TAU_MS, que el desfase en segundos enteros no distingue (3000 → 51,6 W).
+     */
+    @Test
+    fun `el desfase con el medidor no pasa de 2 s en ninguna marcha`() {
+        for (fx in listOf(
+            "ride-2026-12-06-mtb.csv", "ride-2026-11-15-mtb.csv", "ride-2026-09-24-mtb.csv",
+            "ride-2026-09-20-mtb.csv", "ride-2026-09-06-mtb.csv", "ride-2026-08-19-road.csv",
+        )) {
+            val ticks = load(fx)
+            val e = replay(ticks, 84.5 - BIKE_MASS)
+            fun rmse(lag: Int): Double {
+                val se = ticks.indices.filter {
+                    ticks[it].realW != null && (ticks[it].speed ?: 0.0) > 1.0 &&
+                        it + lag in ticks.indices && ticks[it + lag].tMs - ticks[it].tMs == lag * 1000L
+                }.map { (e[it + lag] - ticks[it].realW!!).pow(2) }
+                return sqrt(se.average())
+            }
+            val best = (-3..8).minByOrNull { rmse(it) }!!
+            println("  %-26s desfase=%d s  RMSE=%.1f W (alineada %.1f)".format(fx, best, rmse(0), rmse(best)))
+            assert(best in 0..2) { "$fx: desfase de $best s" }
+            if ("09-06" in fx) assert(rmse(0) < 50.7) { "$fx: RMSE ${rmse(0)} W" }
         }
     }
 }

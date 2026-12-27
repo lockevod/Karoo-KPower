@@ -123,7 +123,7 @@ class PowerEstimationEngine(
     }
 
     // Fuente PRIMARIA de pendiente: derivada del stream de ALTITUD (fresco), no del `grade` del Karoo
-    // (retrasado ~6 s). Validado sobre FIT: corr 0,60→0,82, retardo 8→2 s — ver
+    // (retrasado ~6 s). Validado sobre FIT: corr 0,60→0,82 — ver
     // docs/superpowers/specs/2026-07-12-estimator-grade-dynamics-design.md (Fase 1).
     // Sobre esa pendiente (ya fresca) aplica un lead ligero para afinar el residual. leadSeconds=2 fue
     // el óptimo con grade-de-altitud (con el grade retrasado del Karoo hacía falta 4).
@@ -177,9 +177,8 @@ class PowerEstimationEngine(
     private class PipelineState {
         val accelerationTracker = AccelerationTracker()
         val altitudeGradeDeriver = AltitudeGradeDeriver()
-        // leadSeconds=2 fue el óptimo con grade-de-altitud (con el grade retrasado del Karoo hacía
-        // falta 4). No tocar sin más de una marcha de evidencia.
-        val gradeCompensator = GradeLeadCompensator(tauMs = 1_000.0, leadSeconds = 2.0)
+        // No tocar sin más de una marcha de evidencia (RideReplayTest usa las mismas constantes).
+        val gradeCompensator = GradeLeadCompensator(ALT_GRADE_TAU_MS, ALT_GRADE_LEAD_S, ALT_GRADE_DERIV_TAU_MS)
         val routeGradeSmoother = GradeSmoother(tauMs = 1_000.0, maxDtMs = 3_000L)
         val gradeHold = GradeHold(maxHoldMs = GRADE_MAX_HOLD_MS)
         val cadenceGate = CadenceGate()
