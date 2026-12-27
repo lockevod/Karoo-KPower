@@ -27,6 +27,13 @@ written straight into your ride FIT.
   and terrain, and it read close to 0 W there. Replayed on six rides with a real meter: lower error on
   all six, flats and descents closer to the meter, climbs unchanged. It only applies with live speed and
   live cadence; without a cadence sensor nothing changes.
+- **Slightly less background work during rides (3.2.1).** The Karoo temperature sensor is only read when
+  “Use Karoo temperature sensor as fallback?” is on. It is off by default. The estimate doesn't change.
+- **The estimate follows grade changes about 1 s sooner (3.2.2).** Two smoothing filters on the grade are
+  shorter. Replayed on nine rides with a real meter (one rider, one of them on the road): the delay goes
+  from 2-3 s to 0-2 s and the per-second error drops 3-13 %. In exchange the instant value moves more from
+  one second to the next, and flats can read slightly lower on MTB rides. On the Karoo itself the delay
+  is about 1 s longer than in the replay.
 
 ## What's new in 3.1
 
